@@ -42,10 +42,7 @@ class ErrorWrapper(Representation):
 
     def loc_tuple(self) -> "Loc":
         """Represent error as tuple."""
-        if isinstance(self._loc, tuple):
-            return self._loc
-        else:
-            return (self._loc,)
+        pass
 
     def __repr_args__(self) -> "ReprArgs":
         """Pydantic repr."""
@@ -70,9 +67,7 @@ class DataFrameValidationError(Representation, ValueError):
 
     def errors(self) -> list["ErrorDict"]:
         """Get list of errors."""
-        if self._error_cache is None:
-            self._error_cache = list(flatten_errors(self.raw_errors))
-        return self._error_cache
+        pass
 
     def __str__(self) -> str:
         """String reprentation of error."""
@@ -89,60 +84,25 @@ class DataFrameValidationError(Representation, ValueError):
 
 
 def display_errors(errors: list["ErrorDict"]) -> str:
-    return "\n".join(
-        f"{_display_error_loc(e)}\n  {e['msg']} ({_display_error_type_and_ctx(e)})"
-        for e in errors
-    )
+    pass
 
 
 def _display_error_loc(error: "ErrorDict") -> str:
-    return " -> ".join(str(e) for e in error["loc"])
+    pass
 
 
 def _display_error_type_and_ctx(error: "ErrorDict") -> str:
-    t = "type=" + error["type"]
-    ctx = error.get("ctx")
-    if ctx:
-        return t + "".join(f"; {k}={v}" for k, v in ctx.items())
-    else:
-        return t
+    pass
 
 
 def flatten_errors(
     errors: Sequence[Any], loc: Optional["Loc"] = None
 ) -> Generator["ErrorDict", None, None]:
-    for error in errors:
-        if isinstance(error, ErrorWrapper):
-            if loc:
-                error_loc = loc + error.loc_tuple()
-            else:
-                error_loc = error.loc_tuple()
-
-            if isinstance(error.exc, DataFrameValidationError):
-                yield from flatten_errors(error.exc.raw_errors, error_loc)
-            else:
-                yield error_dict(error.exc, error_loc)
-        elif isinstance(error, list):
-            yield from flatten_errors(error, loc=loc)
-        else:
-            raise RuntimeError(f"Unknown error object: {error}")
+    pass
 
 
 def error_dict(exc: Exception, loc: "Loc") -> "ErrorDict":
-    type_ = get_exc_type(exc.__class__)
-    msg_template = getattr(exc, "msg_template", None)
-    ctx = exc.__dict__
-    if msg_template:
-        msg = msg_template.format(**ctx)
-    else:
-        msg = str(exc)
-
-    d: ErrorDict = {"loc": loc, "msg": msg, "type": type_}
-
-    if ctx:
-        d["ctx"] = ctx
-
-    return d
+    pass
 
 
 _EXC_TYPE_CACHE: dict[type[Exception], str] = {}
@@ -150,27 +110,11 @@ _EXC_TYPE_CACHE: dict[type[Exception], str] = {}
 
 def get_exc_type(cls: type[Exception]) -> str:
     # slightly more efficient than using lru_cache since we don't need to worry about the cache filling up
-    try:
-        return _EXC_TYPE_CACHE[cls]
-    except KeyError:
-        r = _get_exc_type(cls)
-        _EXC_TYPE_CACHE[cls] = r
-        return r
+    pass
 
 
 def _get_exc_type(cls: type[Exception]) -> str:
-    if issubclass(cls, AssertionError):
-        return "assertion_error"
-
-    base_name = "type_error" if issubclass(cls, TypeError) else "value_error"
-    if cls in (TypeError, ValueError):
-        # just TypeError or ValueError, no extra code
-        return base_name
-
-    # if it's not a TypeError or ValueError, we just take the lowercase of the exception name
-    # no chaining or snake case logic, use "code" for more complex error types.
-    code = getattr(cls, "code", None) or cls.__name__.replace("Error", "").lower()
-    return base_name + "." + code
+    pass
 
 
 class WrongColumnsError(TypeError):

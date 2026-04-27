@@ -97,7 +97,7 @@ class ModelMetaclass(PydanticModelMetaclass):
     @property
     def column_infos(cls: type[Model]) -> Mapping[str, ColumnInfo]:
         """Return column information for the model."""
-        return column_infos_for_model(cls)
+        pass
 
     @property
     def model_schema(cls: type[Model]) -> Mapping[str, Mapping[str, Any]]:
@@ -113,7 +113,7 @@ class ModelMetaclass(PydanticModelMetaclass):
                 different types.
 
         """
-        return schema_for_model(cls)
+        pass
 
     @property
     def columns(cls: type[Model]) -> list[str]:
@@ -132,7 +132,7 @@ class ModelMetaclass(PydanticModelMetaclass):
             ['name', 'price']
 
         """
-        return list(cls.model_fields.keys())
+        pass
 
     @property
     def dtypes(cls: type[Model]) -> dict[str, DataTypeClass | DataType]:
@@ -155,7 +155,7 @@ class ModelMetaclass(PydanticModelMetaclass):
             {'name': String, 'ideal_temperature': Int64, 'price': Float64}
 
         """
-        return default_dtypes_for_model(cls)
+        pass
 
     @property
     def valid_dtypes(
@@ -173,7 +173,7 @@ class ModelMetaclass(PydanticModelMetaclass):
                 not compatible with polars.
 
         """
-        return valid_dtypes_for_model(cls)
+        pass
 
     @property
     def defaults(cls: type[Model]) -> dict[str, Any]:
@@ -194,11 +194,7 @@ class ModelMetaclass(PydanticModelMetaclass):
             {'price': 0, 'temperature_zone': 'dry'}
 
         """
-        return {
-            field_name: props["default"]
-            for field_name, props in cls._schema_properties().items()
-            if "default" in props
-        }
+        pass
 
     @property
     def non_nullable_columns(cls: type[Model]) -> set[str]:
@@ -220,14 +216,7 @@ class ModelMetaclass(PydanticModelMetaclass):
             ['another_non_nullable_field', 'non_nullable_field']
 
         """
-        return set(
-            k
-            for k in cls.columns
-            if not (
-                is_optional(cls.model_fields[k].annotation)
-                or cls.model_fields[k].annotation is type(None)
-            )
-        )
+        pass
 
     @property
     def nullable_columns(cls: type[Model]) -> set[str]:
@@ -249,7 +238,7 @@ class ModelMetaclass(PydanticModelMetaclass):
             ['another_nullable_field', 'nullable_field']
 
         """
-        return set(cls.columns) - cls.non_nullable_columns
+        pass
 
     @property
     def unique_columns(cls: type[Model]) -> set[str]:
@@ -271,16 +260,12 @@ class ModelMetaclass(PydanticModelMetaclass):
             ['barcode', 'product_id']
 
         """
-        infos = cls.column_infos
-        return {column for column in cls.columns if infos[column].unique}
+        pass
 
     @property
     def derived_columns(cls: type[Model]) -> set[str]:
         """Return set of columns which are derived from other columns."""
-        infos = cls.column_infos
-        return {
-            column for column in cls.columns if infos[column].derived_from is not None
-        }
+        pass
 
 
 class Model(BaseModel, metaclass=ModelMetaclass):
@@ -289,15 +274,7 @@ class Model(BaseModel, metaclass=ModelMetaclass):
     @classmethod
     def validate_schema(cls: type[ModelType]):
         """Users should run this after defining or edit a model. We withhold the checks at model definition time to avoid expensive queries of the model schema."""
-        for column in cls.columns:
-            col_info = cls.column_infos[column]
-            field_info = cls.model_fields[column]
-            if col_info.dtype:
-                validate_polars_dtype(
-                    annotation=field_info.annotation, dtype=col_info.dtype
-                )
-            else:
-                validate_annotation(field_info.annotation)
+        pass
 
     @classmethod
     def from_row(
@@ -493,7 +470,7 @@ class Model(BaseModel, metaclass=ModelMetaclass):
                 the given schema.
 
         """
-        return cls.DataFrame(dataframe).iter_models()
+        pass
 
     @classmethod
     def example_value(  # noqa: C901
@@ -530,136 +507,7 @@ class Model(BaseModel, metaclass=ModelMetaclass):
             'dry'
 
         """
-        if field is None and properties is None:
-            raise ValueError(
-                "Either 'field' or 'properties' must be provided as argument."
-            )
-        if field is not None and properties is not None:
-            raise ValueError(
-                "Only one of 'field' or 'properties' can be provided as argument."
-            )
-        if field:
-            properties = cls._schema_properties()[field]
-            info = cls.column_infos[field]
-        else:
-            info = ColumnInfo()
-        properties = properties or {}
-
-        if "type" in properties:
-            field_type = properties["type"]
-        elif "anyOf" in properties:
-            allowable = [x["type"] for x in properties["anyOf"] if "type" in x]
-            if "null" in allowable:
-                field_type = "null"
-            else:
-                field_type = allowable[0]
-        else:
-            raise NotImplementedError(
-                f"Field type for {properties['title']} not found."
-            )
-
-        if "const" in properties:
-            # The default value is the only valid value, provided as const
-            return properties["const"]
-
-        elif "default" in properties:
-            # A default value has been specified in the model field definition
-            return properties["default"]
-
-        elif not properties.get("required", True):
-            return None
-
-        elif field_type == "null":
-            return None
-
-        elif "enum" in properties:
-            return properties["enum"][0]
-
-        elif field_type in {"integer", "number"}:
-            # For integer and float types we must check if there are imposed bounds
-
-            minimum = properties.get("minimum")
-            exclusive_minimum = properties.get("exclusiveMinimum")
-            maximum = properties.get("maximum")
-            exclusive_maximum = properties.get("exclusiveMaximum")
-
-            lower = minimum if minimum is not None else exclusive_minimum
-            upper = maximum if maximum is not None else exclusive_maximum
-
-            # If the dtype is an unsigned integer type, we must return a positive value
-            if info.dtype:
-                dtype = info.dtype
-                if dtype in (pl.UInt8, pl.UInt16, pl.UInt32, pl.UInt64):
-                    lower = 0 if lower is None else max(lower, 0)
-
-            # First we check the simple case, no upper or lower bound
-            if lower is None and upper is None:
-                if field_type == "number":
-                    return -0.5
-                else:
-                    return -1
-
-            # If we have a lower and upper bound, we return something in the middle
-            elif lower is not None and upper is not None:
-                if field_type == "number":
-                    return (lower + upper) / 2
-                else:
-                    return (lower + upper) // 2
-
-            # What remains is a single-sided bound, which we will return a value on the
-            # "right side" of.
-            number = float if field_type == "number" else int
-            if lower is not None:
-                return number(lower + 1)
-            else:
-                return number(cast(float, upper) - 1)
-
-        elif field_type == "string":
-            if "pattern" in properties:
-                raise NotImplementedError(
-                    "Example data generation has not been implemented for regex "
-                    "patterns. You must valid data for such columns explicitly!"
-                )
-            elif "format" in properties and properties["format"] == "date":
-                return date(year=1970, month=1, day=1)
-            elif "format" in properties and properties["format"] == "date-time":
-                if "column_info" in properties:
-                    ci = ColumnInfo.model_validate_json(properties["column_info"])
-                    dtype = ci.dtype
-                    if getattr(dtype, "time_zone", None) is not None:
-                        tzinfo = ZoneInfo(dtype.time_zone)  # type: ignore
-                    else:
-                        tzinfo = None
-                    return datetime(year=1970, month=1, day=1, tzinfo=tzinfo)
-                return datetime(year=1970, month=1, day=1)
-            elif "format" in properties and properties["format"] == "time":
-                return time(12, 30)
-            elif "format" in properties and properties["format"] == "duration":
-                return timedelta(1)
-            elif "minLength" in properties:
-                return "a" * properties["minLength"]
-            elif "maxLength" in properties:
-                return "a" * min(properties["maxLength"], 1)
-            else:
-                return "dummy_string"
-
-        elif field_type == "boolean":
-            return False
-
-        elif field_type == "object":
-            try:
-                props_o = cls.model_schema["$defs"][properties["title"]]["properties"]
-                return {f: cls.example_value(properties=props_o[f]) for f in props_o}
-            except AttributeError as err:
-                raise NotImplementedError(
-                    "Nested example generation only supported for nested pt.Model classes."
-                ) from err
-
-        elif field_type == "array":
-            return [cls.example_value(properties=properties["items"])]
-
-        else:  # pragma: no cover
-            raise NotImplementedError
+        pass
 
     @classmethod
     def example(
@@ -699,19 +547,7 @@ class Model(BaseModel, metaclass=ModelMetaclass):
             Product(product_id=1, name='dummy_string', temperature_zone='dry')
 
         """
-        # Non-iterable values besides strings must be repeated
-        wrong_columns = set(kwargs.keys()) - set(cls.columns)
-        if wrong_columns:
-            raise TypeError(f"{cls.__name__} does not contain fields {wrong_columns}!")
-
-        new_kwargs = {}
-        for field_name in cls._schema_properties().keys():
-            if field_name in kwargs:
-                # The value has been explicitly specified
-                new_kwargs[field_name] = kwargs[field_name]
-            else:
-                new_kwargs[field_name] = cls.example_value(field=field_name)
-        return cls(**new_kwargs)
+        pass
 
     @classmethod
     def pandas_examples(
@@ -756,32 +592,7 @@ class Model(BaseModel, metaclass=ModelMetaclass):
             1          -1  product B              dry
 
         """
-        if not _PANDAS_AVAILABLE:
-            # Re-trigger the import error, but this time don't catch it
-            raise ImportError("No module named 'pandas'")
-
-        if not isinstance(data, dict):
-            if columns is None:
-                raise TypeError(
-                    f"{cls.__name__}.pandas_examples() must "
-                    "be provided with column names!"
-                )
-            kwargs = dict(zip(columns, zip(*data)))
-        else:
-            kwargs = data
-
-        kwargs = {
-            key: (
-                value
-                if isinstance(value, Iterable) and not isinstance(value, str)
-                else itertools.cycle([value])
-            )
-            for key, value in kwargs.items()
-        }
-        dummies = []
-        for values in zip(*kwargs.values()):
-            dummies.append(cls.example(**dict(zip(kwargs.keys(), values))))
-        return pd.DataFrame([dummy.model_dump() for dummy in dummies])
+        pass
 
     @classmethod
     def examples(
@@ -841,47 +652,7 @@ class Model(BaseModel, metaclass=ModelMetaclass):
             └───────────┴──────────────────┴────────────┘
 
         """
-        if data is None:
-            # We should create an empty dataframe, but with the correct dtypes
-            kwargs = {}
-        elif not isinstance(data, dict):
-            if columns is None:
-                raise TypeError(
-                    f"{cls.__name__}.examples() must be provided with column names!"
-                )
-            kwargs = dict(zip(columns, zip(*data)))
-        else:
-            kwargs = data
-
-        wrong_columns = set(kwargs.keys()) - set(cls.columns)
-        if wrong_columns:
-            raise TypeError(f"{cls.__name__} does not contain fields {wrong_columns}!")
-
-        series: list[pl.Series | pl.Expr] = []
-        unique_series = []
-        for column_name, dtype in cls.dtypes.items():
-            if column_name not in kwargs:
-                if column_name in cls.unique_columns:
-                    unique_series.append(
-                        pl.first().cum_count().cast(dtype).alias(column_name)
-                    )
-                else:
-                    example_value = cls.example_value(field=column_name)
-                    series.append(
-                        pl.Series(column_name, values=[example_value], dtype=dtype)
-                    )
-                continue
-
-            value = kwargs.get(column_name)
-            if isinstance(value, Iterable) and not isinstance(value, str):
-                # We make sure that at least one series is inserted first in the list,
-                # otherwise polars will not be able to handle the shape mismatch between
-                # series and literate values.
-                series.insert(0, pl.Series(name=column_name, values=value, dtype=dtype))
-            else:
-                series.append(pl.lit(value, dtype=dtype).alias(column_name))
-
-        return cls.DataFrame().with_columns(series).with_columns(unique_series)
+        pass
 
     @classmethod
     def join(
@@ -1053,11 +824,7 @@ class Model(BaseModel, metaclass=ModelMetaclass):
             ['x_a', 'x_b']
 
         """
-        mapping = {f"{prefix}{field_name}": field_name for field_name in cls.columns}
-        return cls._derive_model(
-            model_name="Prefixed{cls.__name__}",
-            field_mapping=mapping,
-        )
+        pass
 
     @classmethod
     def suffix(cls: type[ModelType], suffix: str) -> type[Model]:
@@ -1080,11 +847,7 @@ class Model(BaseModel, metaclass=ModelMetaclass):
             ['a_x', 'b_x']
 
         """
-        mapping = {f"{field_name}{suffix}": field_name for field_name in cls.columns}
-        return cls._derive_model(
-            model_name="Suffixed{cls.__name__}",
-            field_mapping=mapping,
-        )
+        pass
 
     @classmethod
     def rename(cls: type[ModelType], mapping: dict[str, str]) -> type[Model]:
@@ -1110,21 +873,7 @@ class Model(BaseModel, metaclass=ModelMetaclass):
             ['b', 'A']
 
         """
-        non_existent_fields = set(mapping.keys()) - set(cls.columns)
-        if non_existent_fields:
-            raise ValueError(
-                f"The following fields do not exist for renaming: {non_existent_fields}"
-            )
-        field_mapping = {
-            field_name: field_name
-            for field_name in cls.columns
-            if field_name not in mapping
-        }
-        field_mapping.update({value: key for key, value in mapping.items()})
-        return cls._derive_model(
-            model_name=f"Renamed{cls.__name__}",
-            field_mapping=field_mapping,
-        )
+        pass
 
     @classmethod
     def with_fields(
@@ -1155,12 +904,7 @@ class Model(BaseModel, metaclass=ModelMetaclass):
             True
 
         """
-        fields = {field_name: field_name for field_name in cls.columns}
-        fields.update(field_definitions)
-        return cls._derive_model(
-            model_name=f"Expanded{cls.__name__}",
-            field_mapping=fields,
-        )
+        pass
 
     @classmethod
     def _schema_properties(cls: type[ModelType]) -> Mapping[str, Any]:

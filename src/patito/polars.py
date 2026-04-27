@@ -40,7 +40,7 @@ class ModelGenerator(Iterator[ModelType], Generic[ModelType]):
 
     def to_list(self) -> list[ModelType]:
         """Convert iterator to list."""
-        return list(self)
+        pass
 
     def __next__(self) -> ModelType:  # noqa: D105
         return next(self._iterator)
@@ -168,23 +168,7 @@ class LazyFrame(pl.LazyFrame, Generic[ModelType]):
             └─────┴────────────┴─────┘
 
         """
-        derived_columns = []
-        props = self.model._schema_properties()
-        original_columns = set(self.collect_schema())
-        to_derive = self.model.derived_columns if columns is None else columns
-        for column_name in to_derive:
-            if column_name not in derived_columns:
-                self, _derived_columns = self._derive_column(
-                    self, column_name, self.model.column_infos
-                )
-                derived_columns.extend(_derived_columns)
-        out_cols = [
-            x for x in props if x in original_columns.union(to_derive)
-        ]  # ensure that model columns are first and in the correct order
-        out_cols += [
-            x for x in original_columns.union(to_derive) if x not in out_cols
-        ]  # collect columns originally in data frame that are not in the model and append to end of df
-        return self.select(out_cols)
+        pass
 
     def _derive_column(
         self,
@@ -192,31 +176,7 @@ class LazyFrame(pl.LazyFrame, Generic[ModelType]):
         column_name: str,
         column_infos: dict[str, ColumnInfo],
     ) -> tuple[LDF, Sequence[str]]:
-        if (
-            column_infos.get(column_name, None) is None
-            or column_infos[column_name].derived_from is None
-        ):
-            return lf, []
-
-        derived_from = column_infos[column_name].derived_from
-        dtype = self.model.dtypes[column_name]
-        derived_columns = []
-
-        if isinstance(derived_from, str):
-            lf = lf.with_columns(pl.col(derived_from).cast(dtype).alias(column_name))
-        elif isinstance(derived_from, pl.Expr):
-            root_cols = derived_from.meta.root_names()
-            while root_cols:
-                root_col = root_cols.pop()
-                lf, _derived_columns = self._derive_column(lf, root_col, column_infos)
-                derived_columns.extend(_derived_columns)
-            lf = lf.with_columns(derived_from.cast(dtype).alias(column_name))
-        else:
-            raise TypeError(
-                f"Can not derive dataframe column from type {type(derived_from)}."
-            )
-        derived_columns.append(column_name)
-        return lf, derived_columns
+        pass
 
     def unalias(self: LDF) -> LDF:
         """Un-aliases column names using information from pydantic validation_alias.
@@ -229,52 +189,7 @@ class LazyFrame(pl.LazyFrame, Generic[ModelType]):
             DataFrame[Model]: A dataframe with columns normalized to model names.
 
         """
-        if not any(fi.validation_alias for fi in self.model.model_fields.values()):
-            return self
-        exprs = []
-
-        def to_expr(va: str | AliasPath | AliasChoices) -> pl.Expr | None:
-            if isinstance(va, str):
-                return pl.col(va) if va in self.collect_schema() else None
-            elif isinstance(va, AliasPath):
-                if len(va.path) != 2 or not isinstance(va.path[1], int):
-                    raise NotImplementedError(
-                        f"TODO figure out how this AliasPath behaves ({va})"
-                    )
-                return (
-                    pl.col(str(va.path[0])).list.get(va.path[1], null_on_oob=True)
-                    if va.path[0] in self.collect_schema()
-                    else None
-                )
-            elif isinstance(va, AliasChoices):
-                local_expr: pl.Expr | None = None
-                for choice in va.choices:
-                    if (part := to_expr(choice)) is not None:
-                        local_expr = (
-                            local_expr.fill_null(value=part)
-                            if local_expr is not None
-                            else part
-                        )
-                return local_expr
-            else:
-                raise NotImplementedError(
-                    f"unknown validation_alias type {field_info.validation_alias}"
-                )
-
-        for name, field_info in self.model.model_fields.items():
-            if field_info.validation_alias is None:
-                exprs.append(pl.col(name))
-            else:
-                expr = to_expr(field_info.validation_alias)
-                if name in self.collect_schema().names():
-                    if expr is None:
-                        exprs.append(pl.col(name))
-                    else:
-                        exprs.append(pl.col(name).fill_null(value=expr))
-                elif expr is not None:
-                    exprs.append(expr.alias(name))
-
-        return self.select(exprs)
+        pass
 
     def cast(
         self: LDF, strict: bool = False, columns: Sequence[str] | None = None
@@ -336,10 +251,7 @@ class LazyFrame(pl.LazyFrame, Generic[ModelType]):
     @classmethod
     def from_existing(cls: type[LDF], lf: pl.LazyFrame) -> LDF:
         """Construct a patito.DataFrame object from an existing polars.DataFrame object."""
-        if getattr(cls, "model", False):
-            return cls.model.LazyFrame._from_pyldf(super().lazy(lf)._ldf)  # type: ignore
-
-        return LazyFrame._from_pyldf(lf._ldf)  # type: ignore
+        pass
 
 
 class DataFrame(pl.DataFrame, Generic[ModelType]):
@@ -456,7 +368,7 @@ class DataFrame(pl.DataFrame, Generic[ModelType]):
             DataFrame[Model]: A dataframe with columns normalized to model names.
 
         """
-        return self.lazy().unalias().collect()
+        pass
 
     def cast(
         self: DF, strict: bool = False, columns: Sequence[str] | None = None
@@ -632,7 +544,7 @@ class DataFrame(pl.DataFrame, Generic[ModelType]):
             └─────┴────────────┴─────┘
 
         """
-        return cast(DF, self.lazy().derive(columns=columns).collect())
+        pass
 
     def fill_null(
         self: DF,
@@ -684,28 +596,7 @@ class DataFrame(pl.DataFrame, Generic[ModelType]):
             └────────┴───────┘
 
         """
-        if strategy != "defaults":  # pragma: no cover
-            return cast(  # pyright: ignore[redundant-cast]
-                DF,
-                super().fill_null(
-                    value=value,
-                    strategy=strategy,
-                    limit=limit,
-                    matches_supertype=matches_supertype,
-                ),
-            )
-        return self.with_columns(
-            [
-                (
-                    pl.col(column).fill_null(
-                        pl.lit(default_value, self.model.dtypes[column])
-                    )
-                    if column in self.columns
-                    else pl.lit(default_value, self.model.dtypes[column]).alias(column)
-                )
-                for column, default_value in self.model.defaults.items()
-            ]
-        ).set_model(self.model)  # type: ignore
+        pass
 
     def get(self, predicate: pl.Expr | None = None) -> ModelType:
         """Fetch the single row that matches the given polars predicate.
@@ -825,32 +716,7 @@ class DataFrame(pl.DataFrame, Generic[ModelType]):
             Product(product_id=2, price=20.0)
 
         """
-        if not hasattr(self, "model"):
-            raise TypeError(
-                f"You must invoke {self.__class__.__name__}.set_model() "
-                f"before invoking {self.__class__.__name__}.iter_models()."
-            )
-
-        df = self.validate(drop_superfluous_columns=True) if validate_df else self
-
-        def _iter_models_with_validate(
-            _df: DataFrame[ModelType],
-        ) -> Iterator[ModelType]:
-            for row in _df.iter_rows(named=True):
-                yield self.model(**row)
-
-        def _iter_models_without_validate(
-            _df: DataFrame[ModelType],
-        ) -> Iterator[ModelType]:
-            for row in _df.iter_rows(named=True):
-                yield self.model.model_construct(**row)
-
-        _iter_models = (
-            _iter_models_with_validate
-            if validate_model
-            else _iter_models_without_validate
-        )
-        return ModelGenerator(_iter_models(df))
+        pass
 
     def _pydantic_model(self) -> type[Model]:
         """Dynamically construct patito model compliant with dataframe.
@@ -874,7 +740,7 @@ class DataFrame(pl.DataFrame, Generic[ModelType]):
 
     def as_polars(self) -> pl.DataFrame:
         """Convert patito dataframe to polars dataframe."""
-        return pl.DataFrame._from_pydf(self._df)
+        pass
 
     @classmethod
     def read_csv(  # type: ignore[no-untyped-def]
@@ -939,32 +805,14 @@ class DataFrame(pl.DataFrame, Generic[ModelType]):
             # └─────┴─────┘
 
         """
-        kwargs.setdefault("schema_overrides", cls.model.dtypes)
-        has_header = kwargs.get("has_header", True)
-        if not has_header and "columns" not in kwargs:
-            kwargs.setdefault("new_columns", cls.model.columns)
-        alias_gen = cls.model.model_config.get("alias_generator")
-        if alias_gen:
-            alias_func = alias_gen.validation_alias or alias_gen.alias
-        if has_header and alias_gen and alias_func:
-            fields_to_cols = {
-                field_name: alias_func(field_name)
-                for field_name in cls.model.model_fields
-            }
-            kwargs["schema_overrides"] = {
-                fields_to_cols.get(field, field): dtype
-                for field, dtype in kwargs["schema_overrides"].items()
-            }
-            # TODO: other forms of alias setting like in Field
-        df = cls.model.DataFrame._from_pydf(pl.read_csv(*args, **kwargs)._df)
-        return df.derive()
+        pass
 
     # --- Type annotation overrides ---
     def filter(  # noqa: D102
         self: DF,
         predicate: pl.Expr | str | pl.Series | list[bool] | np.ndarray[Any, Any] | bool,
     ) -> DF:
-        return cast(DF, super().filter(predicate))
+        pass
 
     def select(  # noqa: D102
         self: DF,

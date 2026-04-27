@@ -13,13 +13,7 @@ from pydantic import BaseModel, BeforeValidator, field_serializer
 
 def dtype_deserializer(dtype: str | DataTypeClass | DataType | None):
     """Deserialize a dtype from json."""
-    if isinstance(dtype, DataTypeClass) or isinstance(dtype, DataType):
-        return dtype
-    else:
-        if dtype == "null" or dtype is None:
-            return None
-        else:
-            return eval(dtype)
+    pass
 
 
 def expr_deserializer(
@@ -29,25 +23,7 @@ def expr_deserializer(
 
     This is applied both during deserialization and validation.
     """
-    if expr is None:
-        return None
-    elif isinstance(expr, pl.Expr):
-        return expr
-    elif isinstance(expr, list):
-        return expr
-    elif isinstance(expr, str):
-        if expr == "null":
-            return None
-        # can be either a list of expr or expr
-        elif expr[0] == "[":
-            return [
-                pl.Expr.deserialize(io.StringIO(e), format="json")
-                for e in json.loads(expr)
-            ]
-        else:
-            return pl.Expr.deserialize(io.StringIO(expr), format="json")
-    else:
-        raise ValueError(f"{expr} can not be deserialized.")
+    pass
 
 
 def expr_or_col_name_deserializer(expr: str | pl.Expr | None) -> pl.Expr | str | None:
@@ -55,29 +31,7 @@ def expr_or_col_name_deserializer(expr: str | pl.Expr | None) -> pl.Expr | str |
 
     This is applied both during deserialization and validation.
     """
-    if expr is None:
-        return None
-    elif isinstance(expr, pl.Expr):
-        return expr
-    elif isinstance(expr, list):
-        return expr
-    elif isinstance(expr, str):
-        # Default behaviour
-        if expr == "null":
-            return None
-        else:
-            try:
-                return pl.Expr.deserialize(io.StringIO(expr), format="json")
-            except ComputeError:
-                try:
-                    # Column name is being deserialized
-                    return json.loads(expr)
-                except json.JSONDecodeError:
-                    # Column name has been passed literally
-                    # to ColumnInfo(derived_from="foo")
-                    return expr
-    else:
-        raise ValueError(f"{expr} can not be deserialized.")
+    pass
 
 
 class ColumnInfo(BaseModel, arbitrary_types_allowed=True):
@@ -131,19 +85,9 @@ class ColumnInfo(BaseModel, arbitrary_types_allowed=True):
     @field_serializer("constraints", "derived_from")
     def expr_serializer(self, expr: None | pl.Expr | list[pl.Expr]):
         """Converts polars expr to json."""
-        if expr is None:
-            return "null"
-        elif isinstance(expr, str):
-            return json.dumps(expr)
-        elif isinstance(expr, list):
-            return json.dumps([e.meta.serialize(format="json") for e in expr])
-        else:
-            return expr.meta.serialize(format="json")
+        pass
 
     @field_serializer("dtype")
     def dtype_serializer(self, dtype: DataTypeClass | DataType | None) -> str:
         """Converts polars dtype to json."""
-        if dtype is None:
-            return "null"
-        else:
-            return str(dtype)
+        pass
